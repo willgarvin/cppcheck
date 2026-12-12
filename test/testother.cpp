@@ -14959,6 +14959,20 @@ private:
               "  }\n"
               "}\n");
         ASSERT_EQUALS("", errout_str());
+
+        // Taking the address inside the body must not count as "before the loop".
+        // Declaring i in the for header vs beforehand should give the same result.
+        check("void use(const int*);\n"
+              "void f(int n) {\n"
+              "  for (int i = 0; i < n;) { use(&i); }\n"
+              "}\n"
+              "void g(int n) {\n"
+              "  int i;\n"
+              "  for (i = 0; i < n;) { use(&i); }\n"
+              "}\n");
+        ASSERT_EQUALS("[test.cpp:3:3]: (warning) The loop variable 'i' is not updated in this for-loop, so the loop might never terminate. [missingForLoopIncrement]\n"
+                      "[test.cpp:7:3]: (warning) The loop variable 'i' is not updated in this for-loop, so the loop might never terminate. [missingForLoopIncrement]\n",
+                      errout_str());
     }
 };
 

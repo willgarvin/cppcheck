@@ -5093,8 +5093,17 @@ static bool addressOrRefTakenBefore(const Variable* var, const Token* before, co
     if (!var || !var->nameToken() || !before)
         return false;
 
+    // Variable declared in/after the for header cannot have escaped before the loop.
+    // Without this, the scan never meets `before` and runs to EOF (quadratic).
+    if (!precedes(var->nameToken(), before))
+        return false;
+
+    const Token* scopeEnd = var->scope() ? var->scope()->bodyEnd : nullptr;
     const nonneg int varId = var->declarationId();
-    for (const Token* tok = var->nameToken()->next(); tok && tok != before; tok = tok->next()) {
+    for (const Token* tok = var->nameToken()->next(); tok && precedes(tok, before); tok = tok->next()) {
+        if (scopeEnd && !precedes(tok, scopeEnd))
+            break;
+
         // &var
         if (tok->isUnaryOp("&") && tok->astOperand1() && tok->astOperand1()->varId() == varId)
             return true;
@@ -5102,7 +5111,7 @@ static bool addressOrRefTakenBefore(const Variable* var, const Token* before, co
         // Reference declaration whose initializer mentions var:
         //   int &r = var;  int &r = b ? var : j;  int &r(var);  int &r{var};
         if (tok->variable() && tok->variable()->isReference() && tok == tok->variable()->nameToken()) {
-            for (const Token* t = tok->next(); t && t != before; t = t->next()) {
+            for (const Token* t = tok->next(); t && precedes(t, before); t = t->next()) {
                 if (Token::Match(t, ";|,"))
                     break;
                 // Stop at a nested code block, but not at brace-init `{var}`
